@@ -1,0 +1,33 @@
+# dependencies
+node_modules
+.pnpm-store
+
+# build output
+dist
+.next
+out
+coverage
+*.tsbuildinfo
+
+# environment
+.env
+.env.*
+!.env.example
+
+# logs
+logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea
+.vscode
+
+# prisma
+apps/api/prisma/migrations/dev
+apps/api/src/generated/prisma

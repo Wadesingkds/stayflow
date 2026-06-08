@@ -1,0 +1,26 @@
+{
+  "name": "stayflow",
+  "version": "0.1.0",
+  "private": true,
+  "description": "StayFlow - Multi-Tenant Hotel & Homestay Management SaaS",
+  "packageManager": "pnpm@9.15.0",
+  "engines": {
+    "node": ">=20.11.0",
+    "pnpm": ">=9.0.0"
+  },
+  "scripts": {
+    "dev": "turbo dev",
+    "build": "turbo build",
+    "lint": "turbo lint",
+    "typecheck": "turbo typecheck",
+    "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,md,yml,yaml,css}\"",
+    "db:generate": "pnpm --filter @stayflow/api prisma:generate",
+    "db:migrate": "pnpm --filter @stayflow/api prisma:migrate",
+    "db:studio": "pnpm --filter @stayflow/api prisma:studio"
+  },
+  "devDependencies": {
+    "prettier": "^3.5.0",
+    "turbo": "^2.5.0",
+    "typescript": "^5.8.0"
+  }
+}

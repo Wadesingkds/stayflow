@@ -1,0 +1,530 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  SUPER_ADMIN
+  OWNER
+  MANAGER
+  RECEPTIONIST
+  HOUSEKEEPING
+
+  @@map("UserRole")
+}
+
+enum Plan {
+  FREE
+  BASIC
+  PRO
+  ENTERPRISE
+}
+
+enum TenantStatus {
+  ACTIVE
+  SUSPENDED
+  CANCELLED
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+  BANNED
+}
+
+enum HotelType {
+  HOTEL
+  HOMESTAY
+  APARTMENT
+  VILLA
+  RESORT
+}
+
+enum HotelStatus {
+  ACTIVE
+  INACTIVE
+  MAINTENANCE
+}
+
+enum RoomStatus {
+  AVAILABLE
+  OCCUPIED
+  DIRTY
+  CLEANING
+  MAINTENANCE
+  OUT_OF_SERVICE
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  CHECKED_IN
+  CHECKED_OUT
+  CANCELLED
+  NO_SHOW
+}
+
+enum BookingSource {
+  DIRECT
+  PHONE
+  FACEBOOK
+  BOOKING_COM
+  AIRBNB
+  AGODA
+  WALK_IN
+}
+
+enum InvoiceStatus {
+  UNPAID
+  PARTIAL
+  PAID
+  REFUNDED
+  CANCELLED
+}
+
+enum PaymentMethod {
+  CASH
+  BANK_TRANSFER
+  CREDIT_CARD
+  VNPAY
+  MOMO
+  STRIPE
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCESS
+  FAILED
+  REFUNDED
+}
+
+enum ServiceStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum HousekeepingStatus {
+  DIRTY
+  ASSIGNED
+  CLEANING
+  READY
+  MAINTENANCE
+}
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum ExpenseCategory {
+  ROOM_REVENUE
+  SERVICE_REVENUE
+  SALARY
+  ELECTRICITY
+  WATER
+  MAINTENANCE
+  MARKETING
+  OTHER
+}
+
+enum TransactionType {
+  INCOME
+  EXPENSE
+}
+
+model Tenant {
+  id     String       @id @default(uuid())
+  name   String
+  slug   String       @unique
+  plan   Plan         @default(FREE)
+  status TenantStatus @default(ACTIVE)
+
+  users             User[]
+  hotels            Hotel[]
+  roomTypes         RoomType[]
+  rooms             Room[]
+  guests            Guest[]
+  bookings          Booking[]
+  invoices          Invoice[]
+  payments          Payment[]
+  services          Service[]
+  bookingServices   BookingService[]
+  housekeepingTasks HousekeepingTask[]
+  expenses          Expense[]
+  activityLogs      ActivityLog[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status])
+  @@map("tenants")
+}
+
+model User {
+  id       String  @id @default(uuid())
+  tenantId String?
+  tenant   Tenant? @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+
+  fullName String
+  email    String     @unique
+  password String     @map("passwordHash")
+  phone    String?
+  avatar   String?
+  role     Role
+  status   UserStatus @default(ACTIVE)
+
+  createdBookings  Booking[]          @relation("BookingCreatedBy")
+  housekeepingTasks HousekeepingTask[] @relation("HousekeepingAssignedTo")
+  createdExpenses  Expense[]          @relation("ExpenseCreatedBy")
+  activityLogs     ActivityLog[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId])
+  @@index([tenantId, role])
+  @@index([tenantId, status])
+  @@map("users")
+}
+
+model Hotel {
+  id       String @id @default(uuid())
+  tenantId String
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  name         String
+  type         HotelType
+  address      String?
+  city         String?
+  phone        String?
+  email        String?
+  checkInTime  String?
+  checkOutTime String?
+  status       HotelStatus @default(ACTIVE)
+
+  roomTypes         RoomType[]
+  rooms             Room[]
+  guests            Guest[]
+  bookings          Booking[]
+  invoices          Invoice[]
+  payments          Payment[]
+  services          Service[]
+  housekeepingTasks HousekeepingTask[]
+  expenses          Expense[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId])
+  @@index([tenantId, status])
+  @@map("hotels")
+}
+
+model RoomType {
+  id       String @id @default(uuid())
+  tenantId String
+  hotelId  String
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  hotel  Hotel  @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+
+  name        String
+  description String?
+  basePrice   Decimal @db.Decimal(12, 2)
+  capacity    Int
+  bedType     String?
+
+  rooms Room[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([hotelId, name])
+  @@index([tenantId])
+  @@index([tenantId, hotelId])
+  @@map("room_types")
+}
+
+model Room {
+  id         String @id @default(uuid())
+  tenantId   String
+  hotelId    String
+  roomTypeId String
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  hotel    Hotel    @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+  roomType RoomType @relation(fields: [roomTypeId], references: [id], onDelete: Restrict)
+
+  roomNumber    String
+  floor         String?
+  status        RoomStatus @default(AVAILABLE)
+  priceOverride Decimal?   @db.Decimal(12, 2)
+
+  bookings          Booking[]
+  housekeepingTasks HousekeepingTask[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([hotelId, roomNumber])
+  @@index([tenantId])
+  @@index([tenantId, hotelId])
+  @@index([tenantId, hotelId, status])
+  @@index([roomTypeId])
+  @@map("rooms")
+}
+
+model Guest {
+  id       String @id @default(uuid())
+  tenantId String
+  hotelId  String
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  hotel  Hotel  @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+
+  fullName       String
+  phone          String?
+  email          String?
+  identityNumber String?
+  nationality    String?
+  address        String?
+
+  bookings Booking[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId])
+  @@index([tenantId, hotelId])
+  @@index([tenantId, phone])
+  @@index([tenantId, email])
+  @@map("guests")
+}
+
+model Booking {
+  id          String  @id @default(uuid())
+  tenantId    String
+  hotelId     String
+  guestId     String
+  roomId      String
+  createdById String?
+
+  tenant    Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  hotel     Hotel  @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+  guest     Guest  @relation(fields: [guestId], references: [id], onDelete: Restrict)
+  room      Room   @relation(fields: [roomId], references: [id], onDelete: Restrict)
+  createdBy User?  @relation("BookingCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  bookingCode String
+  checkInDate DateTime
+  checkOutDate DateTime
+  adults       Int           @default(1)
+  children     Int           @default(0)
+  status       BookingStatus @default(PENDING)
+  source       BookingSource @default(DIRECT)
+  note         String?
+
+  invoice  Invoice?
+  services BookingService[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, bookingCode])
+  @@index([tenantId])
+  @@index([tenantId, hotelId])
+  @@index([tenantId, hotelId, status])
+  @@index([tenantId, hotelId, checkInDate, checkOutDate])
+  @@index([guestId])
+  @@index([roomId])
+  @@index([createdById])
+  @@map("bookings")
+}
+
+model Invoice {
+  id        String @id @default(uuid())
+  tenantId  String
+  hotelId   String
+  bookingId String @unique
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  hotel   Hotel   @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  invoiceCode   String
+  roomCharge    Decimal       @db.Decimal(12, 2)
+  serviceCharge Decimal       @default(0) @db.Decimal(12, 2)
+  discount      Decimal       @default(0) @db.Decimal(12, 2)
+  tax           Decimal       @default(0) @db.Decimal(12, 2)
+  totalAmount   Decimal       @db.Decimal(12, 2)
+  paidAmount    Decimal       @default(0) @db.Decimal(12, 2)
+  status        InvoiceStatus @default(UNPAID)
+  issuedAt      DateTime?
+
+  payments Payment[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, invoiceCode])
+  @@index([tenantId])
+  @@index([tenantId, hotelId])
+  @@index([tenantId, hotelId, status])
+  @@index([bookingId])
+  @@map("invoices")
+}
+
+model Payment {
+  id        String @id @default(uuid())
+  tenantId  String
+  hotelId   String
+  invoiceId String
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  hotel   Hotel   @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  amount Decimal       @db.Decimal(12, 2)
+  method PaymentMethod
+  status PaymentStatus @default(SUCCESS)
+  paidAt DateTime?
+
+  createdAt DateTime @default(now())
+
+  @@index([tenantId])
+  @@index([tenantId, hotelId])
+  @@index([tenantId, hotelId, status])
+  @@index([invoiceId])
+  @@map("payments")
+}
+
+model Service {
+  id       String @id @default(uuid())
+  tenantId String
+  hotelId  String
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  hotel  Hotel  @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+
+  name   String
+  price  Decimal       @db.Decimal(12, 2)
+  unit   String?
+  status ServiceStatus @default(ACTIVE)
+
+  bookingServices BookingService[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([hotelId, name])
+  @@index([tenantId])
+  @@index([tenantId, hotelId])
+  @@index([tenantId, hotelId, status])
+  @@map("services")
+}
+
+model BookingService {
+  id        String @id @default(uuid())
+  tenantId  String
+  bookingId String
+  serviceId String
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  service Service @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+
+  quantity Int
+  price    Decimal @db.Decimal(12, 2)
+  total    Decimal @db.Decimal(12, 2)
+
+  @@index([tenantId])
+  @@index([bookingId])
+  @@index([serviceId])
+  @@map("booking_services")
+}
+
+model HousekeepingTask {
+  id           String  @id @default(uuid())
+  tenantId     String
+  hotelId      String
+  roomId       String
+  assignedToId String?
+
+  tenant     Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  hotel      Hotel  @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+  room       Room   @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  assignedTo User?  @relation("HousekeepingAssignedTo", fields: [assignedToId], references: [id], onDelete: SetNull)
+
+  status      HousekeepingStatus @default(DIRTY)
+  priority    Priority           @default(MEDIUM)
+  note        String?
+  startedAt   DateTime?
+  completedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId])
+  @@index([tenantId, hotelId])
+  @@index([tenantId, hotelId, status])
+  @@index([roomId])
+  @@index([assignedToId])
+  @@map("housekeeping_tasks")
+}
+
+model Expense {
+  id          String  @id @default(uuid())
+  tenantId    String
+  hotelId     String
+  createdById String?
+
+  tenant    Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  hotel     Hotel  @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+  createdBy User?  @relation("ExpenseCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  title       String
+  amount      Decimal         @db.Decimal(12, 2)
+  category    ExpenseCategory
+  type        TransactionType
+  note        String?
+  expenseDate DateTime
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId])
+  @@index([tenantId, hotelId])
+  @@index([tenantId, hotelId, type])
+  @@index([tenantId, hotelId, category])
+  @@index([tenantId, hotelId, expenseDate])
+  @@index([createdById])
+  @@map("expenses")
+}
+
+model ActivityLog {
+  id       String  @id @default(uuid())
+  tenantId String?
+  userId   String?
+
+  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  action     String
+  entityType String
+  entityId   String?
+  metadata   Json?
+
+  createdAt DateTime @default(now())
+
+  @@index([tenantId])
+  @@index([tenantId, entityType])
+  @@index([tenantId, entityType, entityId])
+  @@index([userId])
+  @@map("activity_logs")
+}

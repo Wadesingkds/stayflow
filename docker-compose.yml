@@ -1,0 +1,102 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: stayflow-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: stayflow
+      POSTGRES_USER: stayflow
+      POSTGRES_PASSWORD: stayflow
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U stayflow -d stayflow"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: stayflow-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/api.Dockerfile
+    container_name: stayflow-api
+    restart: unless-stopped
+    command: pnpm --filter @stayflow/api start:dev
+    environment:
+      NODE_ENV: development
+      PORT: 3001
+      DATABASE_URL: postgresql://stayflow:stayflow@postgres:5432/stayflow?schema=public
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      JWT_ACCESS_SECRET: change-me-access
+      JWT_REFRESH_SECRET: change-me-refresh
+    ports:
+      - "3001:3001"
+    volumes:
+      - .:/app
+      - /app/node_modules
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  web:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/next.Dockerfile
+      args:
+        APP_NAME: web
+    container_name: stayflow-web
+    restart: unless-stopped
+    command: pnpm --filter @stayflow/web dev
+    environment:
+      NEXT_PUBLIC_APP_NAME: StayFlow
+      NEXT_PUBLIC_API_URL: http://localhost:3001/api/v1
+    ports:
+      - "3000:3000"
+    volumes:
+      - .:/app
+      - /app/node_modules
+    depends_on:
+      - api
+
+  admin:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/next.Dockerfile
+      args:
+        APP_NAME: admin
+    container_name: stayflow-admin
+    restart: unless-stopped
+    command: pnpm --filter @stayflow/admin dev --port 3002
+    environment:
+      NEXT_PUBLIC_APP_NAME: StayFlow Admin
+      NEXT_PUBLIC_API_URL: http://localhost:3001/api/v1
+    ports:
+      - "3002:3002"
+    volumes:
+      - .:/app
+      - /app/node_modules
+    depends_on:
+      - api
+
+volumes:
+  postgres_data:
+  redis_data:
